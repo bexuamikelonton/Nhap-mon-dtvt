@@ -1,65 +1,54 @@
 # Định dạng dữ liệu gửi lên Cloud
 
-Thiết bị gửi dữ liệu lên Google Apps Script bằng HTTP POST, nội dung dạng JSON.
-Mỗi lần thả rác thành công tạo ra 1 bản ghi (record).
+Thiết bị gửi dữ liệu lên Google Apps Script bằng phương thức `HTTP POST` (`Content-Type: application/json`), tự động theo chuyển hướng (`Follow Redirects`). Mỗi lần phân loại rác tạo ra 1 bản ghi (record).
 
-## 1. Ví dụ một bản ghi
+## 1. Endpoint
+
+```text
+[https://script.google.com/macros/s/AKfycbx7paxwz3VTjm2sO24tUTatAyTbCfpGPN6sMZIldXD5POSQMBuAs7KKhBDeRlFiDxjS/exec](https://script.google.com/macros/s/AKfycbx7paxwz3VTjm2sO24tUTatAyTbCfpGPN6sMZIldXD5POSQMBuAs7KKhBDeRlFiDxjS/exec)
+```
+
+## 2. Ví dụ một bản ghi gửi lên
 
 ```json
 {
-  "record_id": "BIN01-20261206-000123",
-  "record_time": "2026-12-06T14:32:10+07:00",
-  "label": "bottle",
-  "confidence": 0.87,
-  "inference_time_ms": 640,
-  "compartment": 1
+  "loai_rac": "bottle",
+  "compartment": 1,
+  "response_time": "640ms",
+  "phan_tram_trong": "75.5%",
+  "anh": "<chuỗi_base64>"
 }
 ```
 
-## 2. Giải thích từng trường
+## 3. Giải thích từng trường
 
 | Trường | Kiểu | Bắt buộc | Ý nghĩa | Ví dụ |
 |---|---|---|---|---|
-| record_id | chuỗi | Có | Mã duy nhất của bản ghi, dùng để chống ghi trùng khi gửi lại | BIN01-20261206-000123 |
-| record_time | chuỗi | Có | Thời điểm phân loại, định dạng ISO 8601 kèm múi giờ | 2026-12-06T14:32:10+07:00 |
-| label | chuỗi | Có | Nhãn do AI dự đoán: bottle, can, paper, none | bottle |
-| confidence | số thực | Có | Độ tin cậy từ 0 đến 1 | 0.87 |
-| inference_time_ms | số nguyên | Có | Thời gian suy luận của mô hình, đơn vị mili giây | 640 |
-| compartment | số nguyên hoặc null | Có | Ngăn rác đã đưa vào: 1, 2, 3; null nếu không phân loại | 1 |
+| `loai_rac` | chuỗi | Có | Nhãn loại rác phân loại được (`bottle`, `can`, `paper`, `none`) | `"bottle"` |
+| `compartment` | số nguyên hoặc chuỗi | Có | Ngăn rác đã đưa vào (`1`, `2`, `3`; để rỗng `""` nếu không phân loại) | `1` |
+| `response_time` | chuỗi | Có | Tổng thời gian xử lý/suy luận | `"640ms"` |
+| `phan_tram_trong` | chuỗi | Có | Tỷ lệ phần trăm độ trống còn lại của thùng rác | `"75.5%"` |
+| `anh` | chuỗi | Không | Dữ liệu ảnh chụp dạng chuỗi Base64 (truyền `""` nếu không gửi ảnh) | `""` |
 
-### Quy ước ngăn
+### Quy ước ngăn (`compartment`)
 
-| compartment | label tương ứng |
+| `compartment` | `loai_rac` tương ứng |
 |---|---|
-| 1 | bottle (chai nhựa) |
-| 2 | can (lon kim loại) |
-| 3 | paper (giấy) |
-| null | độ tin cậy thấp hoặc nhãn none, không phân loại |
+| `1` | `bottle` (chai nhựa) |
+| `2` | `can` (lon kim loại) |
+| `3` | `paper` (giấy) |
+| `""` | Độ tin cậy thấp hoặc nhãn `none`, không phân loại |
 
-## 3. Quy tắc
+## 4. Quy tắc xử lý & Phản hồi từ Server
 
-- record_id: ghép mã thiết bị, ngày và số thứ tự tăng dần, không dùng lại.
-- record_time: lấy từ NTP trên ESP32; nếu chưa đồng bộ giờ thì gửi null,
-  server sẽ tự điền giờ nhận.
-- Ngưỡng tin cậy tối thiểu để phân loại: 0.7 (chỉnh ở sheet Config).
-- Gửi nhiều bản ghi một lần (khi bù dữ liệu sau mất mạng): đặt trong mảng "records".
+- **Tự động sinh trường hệ thống:** Thiết bị không cần gửi `ID` và `TIMESTAMP`; server Google Apps Script sẽ tự động đánh số thứ tự `ID` theo dòng và ghi nhận thời gian thực theo múi giờ Việt Nam (`GMT+7`, định dạng `yyyy-MM-dd HH:mm:ss`).
+- **Xử lý trường thiếu:** Nếu thiếu trường nào trong JSON, server tự gán giá trị rỗng `""` cho cột đó.
+- **Phản hồi từ server (dạng plain text):**
+  - **Thành công:** `OK - ID: <số_thứ_tự>` (ví dụ: `OK - ID: 1`)
+  - **Thiếu body dữ liệu:** `Khong co du lieu`
 
-```json
-{ "device_id": "BIN01", "records": [ { ... }, { ... } ] }
+## 5. Cấu trúc cột trong Google Sheet
+
+```text
+ID | TIMESTAMP | LOAI RAC | COMPARTMENT | RESPONSE TIME | PHAN TRAM TRONG CUA THUNG RAC | ANH
 ```
-
-## 4. Xác thực và phản hồi
-
-- Token gửi trong tiêu đề hoặc trường "token" (không ghi token vào repo).
-- Phản hồi thành công: { "ok": true, "saved": 1, "duplicate": 0 }
-- Phản hồi lỗi: { "ok": false, "error": "invalid_token" }
-
-| error | Ý nghĩa | Thiết bị cần làm |
-|---|---|---|
-| invalid_token | Sai token | Không gửi lại, báo lỗi |
-| invalid_data | Thiếu hoặc sai trường | Ghi log, bỏ bản ghi |
-| server_busy | Hết hạn mức hoặc quá tải | Gửi lại sau, giữ trong hàng đợi |
-
-## 5. Cột trong sheet Log
-
-record_id | record_time | label | confidence | inference_time_ms | compartment
