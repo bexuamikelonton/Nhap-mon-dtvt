@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+    .container { display: flex; gap: 20px; }
+    .left { width: 340px; background: #fff; padding: 15px; border: 1px solid #ccc; }
+    .right { flex: 1; background: #fff; padding: 15px; border: 1px solid #ccc; overflow-x: auto; }
+
+    .bins { display: flex; gap: 15px; justify-content: space-around; margin-top: 15px; }
+    .bin { text-align: center; width: 85px; }
+    .tank { position: relative; height: 180px; border: 2px solid #333; border-top: none; background: #eee; }
+    .fill { position: absolute; bottom: 0; left: 0; right: 0; height: 0%; background: #4caf50; transition: height 0.4s; }
+    .pct { position: relative; z-index: 1; line-height: 180px; font-weight: bold; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; }
+    th { background: #eee; }
+    img { width: 40px; height: 40px; object-fit: cover; }
+  </style>
+</head>
+<body>
+  <h2>Giám sát phân loại rác IoT</h2>
+
+  <div class="container">
+    <!-- Bên trái: 3 thùng rác -->
+    <div class="left">
+      <h3>Trạng thái 3 thùng rác</h3>
+      <div class="bins">
+        <div class="bin">
+          <div class="tank"><div class="fill" id="f1"></div><div class="pct" id="p1">0%</div></div>
+          <p>Ngăn 1</p>
+        </div>
+        <div class="bin">
+          <div class="tank"><div class="fill" id="f2"></div><div class="pct" id="p2">0%</div></div>
+          <p>Ngăn 2</p>
+        </div>
+        <div class="bin">
+          <div class="tank"><div class="fill" id="f3"></div><div class="pct" id="p3">0%</div></div>
+          <p>Ngăn 3</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bên phải: Bảng Logs -->
+    <div class="right">
+      <h3>Logs</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>TIMESTAMP</th><th>LOAI RAC</th><th>NGĂN</th><th>RESPONSE</th><th>THỂ TÍCH</th><th>ẢNH</th>
+          </tr>
+        </thead>
+        <tbody id="logs"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    function show(data) {
+      // Cập nhật 3 thùng rác
+      [1, 2, 3].forEach(function(n) {
+        var val = data.bins[n] || 0;
+        var fill = document.getElementById("f" + n);
+        fill.style.height = val + "%";
+        fill.style.background = val >= 80 ? "#e53935" : (val >= 50 ? "#fb8c00" : "#4caf50");
+        document.getElementById("p" + n).innerText = val + "%";
+      });
+
+      // Cập nhật bảng Logs
+      var html = "";
+      data.logs.forEach(function(r) {
+        var anh = String(r[6] || "");
+        var anhCell = anh.indexOf("data:image") === 0 ? '<img src="' + anh + '">' : anh;
+        html += "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td><td>" + r[2] + "</td><td>" +
+                r[3] + "</td><td>" + r[4] + "</td><td>" + r[5] + "</td><td>" + anhCell + "</td></tr>";
+      });
+      document.getElementById("logs").innerHTML = html;
+    }
+
+    function load() {
+      google.script.run.withSuccessHandler(show).getData();
+    }
+
+    load();
+    setInterval(load, 3000);
+  </script>
+</body>
+</html>
